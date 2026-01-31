@@ -14,9 +14,9 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
 @Entity
-@Table(name = "offers", indexes = {@Index(name = "idx_offer_title", columnList = "title"),
+@Table(name = "offers", indexes = { @Index(name = "idx_offer_title", columnList = "title"),
 		@Index(name = "idx_offer_company", columnList = "company"),
-		@Index(name = "idx_offer_location", columnList = "location")})
+		@Index(name = "idx_offer_location", columnList = "location") })
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -63,6 +63,19 @@ public class Offer {
 
 	@UpdateTimestamp
 	private LocalDateTime updatedAt;
+
+	// ADDED: Fields to track offer ownership
+	@Column(name = "created_by_user_id")
+	private Long createdByUserId;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "created_by_user_role")
+	private Role createdByUserRole;
+
+	// ADDED: Field to toggle offer visibility
+	@Column(name = "is_hidden")
+	@Builder.Default
+	private Boolean isHidden = false;
 
 	@OneToMany(mappedBy = "offer", cascade = CascadeType.ALL, orphanRemoval = true)
 	@Builder.Default

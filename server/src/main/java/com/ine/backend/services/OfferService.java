@@ -9,11 +9,19 @@ import com.ine.backend.entities.OfferType;
 
 public interface OfferService {
 	List<OfferResponseDto> getAllOffers();
+
 	OfferResponseDto getOfferById(Long id);
+
 	OfferResponseDto createOffer(OfferRequestDto requestDto);
+
 	OfferResponseDto updateOffer(Long id, OfferRequestDto requestDto);
+
 	void deleteOffer(Long id);
+
 	void applyToOffer(Long offerId, InptUser applicant, String message, String resumeUrl);
+
+	// Toggle offer visibility
+	OfferResponseDto toggleVisibility(Long id);
 
 	// ADDED: Method to retrieve offers by type as suggested in PR comments
 	List<OfferResponseDto> getOffersByType(OfferType type);

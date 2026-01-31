@@ -35,4 +35,6 @@ public class OfferRequestDto {
 	private String description;
 
 	private String link;
+
+	private Boolean isHidden;
 }

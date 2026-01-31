@@ -14,8 +14,10 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.ine.backend.entities.User;
 
 import lombok.AllArgsConstructor;
+import lombok.Getter;
 
 @AllArgsConstructor
+@Getter
 public class UserDetailsImpl implements UserDetails {
 	@Serial
 	private static final long serialVersionUID = 1L;

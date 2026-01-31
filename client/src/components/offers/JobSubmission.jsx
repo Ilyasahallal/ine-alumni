@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -36,7 +36,9 @@ const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8080/api/v1";
  * - Rich description field with formatting guidelines
  * - Optional external link for original job posting
  */
-export function JobSubmission() {
+import { createOffer, updateOffer } from "../../services/offer-service";
+
+export function JobSubmission({ initialData = null, isEditMode = false }) {
   const { t } = useLanguage();
   const navigate = useNavigate();
 
@@ -52,6 +54,39 @@ export function JobSubmission() {
     link: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Initialize form data when in edit mode
+  useEffect(() => {
+    if (isEditMode && initialData) {
+      console.log("JobSubmission: Initializing with data:", initialData);
+      const mappedType = mapApiTypeToUi(initialData.type);
+      console.log("JobSubmission: Mapped type:", initialData.type, "->", mappedType);
+
+      setFormData({
+        title: initialData.title || "",
+        company: initialData.company || "",
+        location: initialData.location || "",
+        type: mappedType,
+        customType: initialData.customType || "",
+        duration: initialData.duration || "",
+        description: initialData.description || "",
+        link: initialData.externalLink || initialData.link || "",
+      });
+    }
+  }, [isEditMode, initialData]);
+
+  // Helper to map API type to UI select value
+  const mapApiTypeToUi = (apiType) => {
+    if (!apiType) return "";
+    // Handle both string and object (just in case)
+    const typeStr = typeof apiType === 'string' ? apiType : String(apiType);
+    const type = typeStr.toLowerCase();
+
+    if (type === "internship") return "stage";
+    if (type === "job") return "emploi";
+    if (type === "alternance") return "alternance";
+    return "autre";
+  };
 
   /**
    * Handle form submission with validation
@@ -69,20 +104,19 @@ export function JobSubmission() {
       return;
     }
 
-    // Client-side validation
-    if (
-      !formData.title ||
-      !formData.company ||
-      !formData.location ||
-      !formData.type ||
-      !formData.description
-    ) {
-      toast.error(t("validation.required"));
-      setIsSubmitting(false);
-      return;
-    }
-    if (!token) {
-      toast.error(t("validation.required"));
+    console.log("Submitting form data:", formData);
+
+    // Client-side validation with English keys for debugging
+    const missingKeys = [];
+    if (!formData.title) missingKeys.push("title");
+    if (!formData.company) missingKeys.push("company");
+    if (!formData.location) missingKeys.push("location");
+    if (!formData.type) missingKeys.push("type");
+    if (!formData.description) missingKeys.push("description");
+
+    if (missingKeys.length > 0) {
+      console.error("Validation failed. Missing keys:", missingKeys);
+      toast.error(`Champs manquants: ${missingKeys.join(", ")}`);
       setIsSubmitting(false);
       return;
     }
@@ -126,24 +160,13 @@ export function JobSubmission() {
         link: formData.link ? formData.link.trim() : null,
       };
 
-      // Submit to API
-      const res = await fetch(`${API_BASE}/offers`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const errorData = await res
-          .json()
-          .catch(() => ({ message: "Failed to submit" }));
-        throw new Error(errorData.message || "Failed to submit");
+      if (isEditMode) {
+        await updateOffer(initialData.id, payload);
+        toast.success("Offre mise à jour avec succès");
+      } else {
+        await createOffer(payload);
+        toast.success(t("submit.success"));
       }
-
-      toast.success(t("submit.success"));
 
       // Reset form after successful submission
       setFormData({
@@ -266,13 +289,13 @@ export function JobSubmission() {
           className="text-[22px] font-bold text-[#053A5F]"
           style={{ fontFamily: "Open Sans, sans-serif" }}
         >
-          {t("submit.title")}
+          {isEditMode ? "Modifier l'offre" : t("submit.title")}
         </h1>
         <p
           className="text-[#3A7FC2]"
           style={{ fontFamily: "Open Sans, sans-serif", fontSize: "14px" }}
         >
-          Partagez une nouvelle opportunité avec la communauté alumni
+          {isEditMode ? "Mettez à jour les informations de votre offre" : "Partagez une nouvelle opportunité avec la communauté alumni"}
         </p>
       </div>
 
@@ -283,7 +306,7 @@ export function JobSubmission() {
             className="text-[20px] font-semibold text-[#053A5F]"
             style={{ fontFamily: "Open Sans, sans-serif" }}
           >
-            Informations de l'offre
+            {isEditMode ? "Informations de l'offre" : "Informations de l'offre"}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-6 bg-white">
@@ -549,7 +572,7 @@ export function JobSubmission() {
                   fontSize: "14px",
                 }}
               >
-                {isSubmitting ? t("common.loading") : t("common.submit")}
+                {isSubmitting ? t("common.loading") : (isEditMode ? "Enregistrer les modifications" : t("common.submit"))}
               </Button>
             </div>
           </form>

@@ -17,49 +17,17 @@ import {
   Calendar,
   Filter,
   Clock,
-  ChevronDown,
-  ChevronRight,
+  Edit,
+  Trash,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useLanguage } from "../contexts/LanguageContext.jsx";
-import authHeader from "../../services/auth-header.js";
+import { useAuth } from "../authentication/AuthenticationProvider";
+import { getAllOffers, deleteOffer, toggleOfferVisibility } from "../../services/offer-service";
+import { toast } from "sonner";
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8080/api/v1";
 
-// Mock data for demonstration - will be replaced by API data when available
-const mockJobs = [
-  {
-    id: "1",
-    title: "Stage Développeur Frontend React",
-    company: "TechCorp Innovation",
-    location: "Paris, France",
-    type: "stage",
-    customType: "",
-    duration: "6 mois",
-    description: `Rejoignez notre équipe de développement frontend pour travailler sur des projets innovants utilisant React et TypeScript.
-
-**Responsabilités:**
-• Développer des interfaces utilisateur modernes et responsive
-• Collaborer avec l'équipe UX/UI pour implémenter des designs
-• Participer aux revues de code et aux réunions d'équipe
-• Maintenir et améliorer les applications existantes
-
-**Compétences requises:**
-• Maîtrise de JavaScript/TypeScript
-• Expérience avec React et ses écosystèmes
-• Connaissance de HTML5, CSS3 et Tailwind CSS
-• Familiarité avec Git et les workflows collaboratifs
-
-**Ce que nous offrons:**
-• Environnement de travail stimulant et collaboratif
-• Mentorat par des développeurs expérimentés
-• Possibilité de télétravail hybride
-• Gratification attractive selon convention`,
-    posted: "2025-01-15",
-    isNew: true,
-    isRemote: false,
-    externalLink: "https://techcorp.com/careers/frontend-intern",
-  },
-];
 
 // API mapping helper - converts API response to UI format
 const mapApiOfferToUi = (o) => {
@@ -95,91 +63,112 @@ const mapApiOfferToUi = (o) => {
     isNew,
     isRemote: false,
     externalLink: o.link || null,
+    createdByUserId: o.createdByUserId,
+    createdByUserRole: o.createdByUserRole,
+    isHidden: o.isHidden,
     __raw: o,
   };
 };
 
 /**
  * JobListing Component
- *
- * Main component for displaying job listings with search, filter, and expandable card functionality.
- * Features:
- * - Real-time search across job titles, companies, and custom types
- * - Filter by job type and location
- * - Expandable job cards with arrow toggle (► to ▼)
- * - Responsive design with proper spacing
- * - White cards with gray headers and proper borders
- *
- * @param {Object} props
- * @param {Function} props.onJobSelect - Callback when a job is selected for detailed view
  */
-// eslint-disable-next-line no-unused-vars
-export function JobListing({ onJobSelect }) {
+export function JobListing({ onJobSelect, onJobEdit }) {
   const { t } = useLanguage();
+  const { auth } = useAuth(); // Get authenticated user info
 
   // Search and filter state
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
   const [showFilters, setShowFilters] = useState(false);
+  const [showHidden, setShowHidden] = useState(false); // Toggle to show/hide hidden offers for admins
 
   // Data state
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Expandable cards state - tracks which cards are expanded
-  // TODO: Restore expandedCards state when expand/collapse feature is needed
-  //const [expandedCards, setExpandedCards] = useState(new Set());
-
   /**
    * Fetch jobs from API on component mount
-   * Falls back to mock data if API is not available
    */
+  const fetchJobs = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await getAllOffers();
+      setJobs((data || []).map(mapApiOfferToUi));
+    } catch (e) {
+      console.warn("API error:", e.message);
+      setError("Erreur lors du chargement des offres");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const res = await fetch(`${API_BASE}/offers`, {
-          method: "GET",
-          headers: authHeader(),
-        });
-        if (!res.ok) {
-          // If API fails, use mock data for demonstration
-          if (isMounted) {
-            setJobs(mockJobs);
-            console.warn("API not available, using mock data");
-          }
-          return;
-        }
-        const data = await res.json();
-        if (isMounted) setJobs((data || []).map(mapApiOfferToUi));
-      } catch (e) {
-        // Fallback to mock data on error
-        if (isMounted) {
-          setJobs(mockJobs);
-          console.warn("API error, using mock data:", e.message);
-        }
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    })();
-    return () => {
-      isMounted = false;
-    };
+    fetchJobs();
   }, []);
+
+  // Handle actions
+  const handleDelete = async (id) => {
+    try {
+      await deleteOffer(id);
+      toast.success("Offre supprimée avec succès");
+      // Refresh list
+      fetchJobs();
+    } catch (err) {
+      toast.error("Erreur lors de la suppression de l'offre");
+    }
+  };
+
+  const handleToggleVisibility = async (id, currentStatus) => {
+    try {
+      await toggleOfferVisibility(id);
+      toast.success(currentStatus ? "Offre publiée" : "Offre masquée");
+      // Optimizaton: update local state instead of full refresh
+      setJobs(prevJobs => prevJobs.map(job =>
+        job.id === id ? { ...job, isHidden: !job.isHidden } : job
+      ));
+    } catch (err) {
+      toast.error("Erreur lors du changement de visibilité");
+    }
+  };
+
+  const canEdit = (job) => {
+    if (!auth) return false;
+    const isAdmin = auth.role === "ROLE_ADMIN" || auth.role === "ROLE_SUPER_ADMIN";
+    const isOwner = job.createdByUserId && String(job.createdByUserId) === String(auth.id);
+    return isAdmin || isOwner;
+  };
+
+  const canViewHidden = () => {
+    if (!auth) return false;
+    return auth.role === "ROLE_ADMIN" || auth.role === "ROLE_SUPER_ADMIN";
+  }
 
   // Extract unique values for filter dropdowns
   const locations = [...new Set(jobs.map((job) => job.location))];
 
   /**
    * Filter jobs based on search term and selected filters
-   * Searches across job title, company name, and custom type
    */
   const filteredJobs = useMemo(() => {
     return jobs.filter((job) => {
+      // Filter out hidden jobs for non-owners/admins
+      if (job.isHidden) {
+        if (!canEdit(job) && !canViewHidden()) return false;
+        // For owners/admins, respect the "Show Hidden" toggle if implemented, 
+        // OR simply show them but transparent? 
+        // Let's hide them by default unless "Show Hidden" is checked IF we implement that filter,
+        // BUT standard behavior for owner is usually to see their own hidden items.
+        // Let's show them but marked as hidden.
+      }
+
+      // If "showHidden" filter is implemented for general list, use it.
+      // Current requirement: "filter out hidden offers in default view".
+      // But owner should see them to unhide.
+
       const matchesSearch =
         job.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         job.company.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -191,7 +180,7 @@ export function JobListing({ onJobSelect }) {
 
       return matchesSearch && matchesType && matchesLocation;
     });
-  }, [jobs, searchTerm, typeFilter, locationFilter]);
+  }, [jobs, searchTerm, typeFilter, locationFilter, auth]); // Re-filter when user changes
 
   /**
    * Format date for display in French locale
@@ -234,24 +223,7 @@ export function JobListing({ onJobSelect }) {
   };
 
   /**
-   * Toggle expanded state of a job card
-   */
-  /* const toggleCardExpansion = (jobId) => {
-    setExpandedCards(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(jobId)) {
-        newSet.delete(jobId);
-      } else {
-        newSet.add(jobId);
-      }
-      return newSet;
-    });
-  };
-  */
-
-  /**
    * Format job description for display
-   * Handles markdown-like formatting (**, •)
    */
   const formatDescription = (description) => {
     return description.split("\n").map((paragraph, index) => {
@@ -388,21 +360,19 @@ export function JobListing({ onJobSelect }) {
           </Card>
         ) : (
           filteredJobs.map((job) => {
-            //const isExpanded = expandedCards.has(job.id);
+            const hasEditPermission = canEdit(job);
 
             return (
               <Card
                 key={job.id}
-                className="bg-white border-2 border-[#0C5F95] shadow-md hover:shadow-lg transition-all duration-200 overflow-hidden"
+                className={`bg-white border-2 border-[#0C5F95] shadow-md hover:shadow-lg transition-all duration-200 overflow-hidden ${job.isHidden ? 'opacity-70 border-dashed' : ''}`}
               >
-                {/* Card Header - Gray background with job info */}
+                {/* Card Header */}
                 <CardHeader className="pb-3 bg-gray-50 border-b border-gray-200">
                   <div className="flex flex-col sm:flex-row justify-between items-start gap-3">
                     <div className="space-y-2 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        {/* REPLACE the CardHeader section to remove the arrow button: */}
                         <div className="flex items-center gap-2">
-                          {/* TODO: Restore expand/collapse arrow button */}
                           <CardTitle
                             className="text-[18px] font-semibold text-[#053A5F]"
                             style={{ fontFamily: "Open Sans, sans-serif" }}
@@ -411,7 +381,11 @@ export function JobListing({ onJobSelect }) {
                           </CardTitle>
                         </div>
 
-                        {/* Badges */}
+                        {job.isHidden && (
+                          <Badge variant="outline" className="text-gray-500 border-gray-400 bg-gray-100">
+                            Masquée
+                          </Badge>
+                        )}
                         {job.isNew && (
                           <Badge
                             variant="secondary"
@@ -430,7 +404,6 @@ export function JobListing({ onJobSelect }) {
                         )}
                       </div>
 
-                      {/* Job metadata */}
                       <div
                         className="flex items-center space-x-4 text-sm text-[#3A7FC2] flex-wrap gap-y-1"
                         style={{
@@ -457,7 +430,6 @@ export function JobListing({ onJobSelect }) {
                       </div>
                     </div>
 
-                    {/* Job type badge */}
                     <div className="flex flex-col gap-2">
                       <Badge
                         className={`${getTypeColor(job.type)} font-semibold border`}
@@ -472,40 +444,65 @@ export function JobListing({ onJobSelect }) {
                   </div>
                 </CardHeader>
 
-                {/* Card Content - White background with description preview or full description */}
                 <CardContent className="bg-white">
                   <div className="pt-3 space-y-2">
                     <div className="prose prose-sm max-w-none">
                       {formatDescription(job.description)}
                     </div>
 
-                    {/* TODO: Restore Apply button visibility when backend is ready */}
-                    <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-gray-100">
-                      {/* Apply button hidden - will be restored when backend ready */}
-                      {/* 
-                      <Button
-                        onClick={() => onJobSelect(job)}
-                        className="bg-[#0C5F95] hover:bg-[#053A5F] text-white shadow-md flex-1 sm:flex-none"
-                        style={{ fontFamily: 'Open Sans, sans-serif', fontSize: '14px' }}
-                      >
-                        {t('common.apply')}
-                      </Button>
-                      */}
+                    <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-gray-100 justify-between items-center">
+                      <div className="flex gap-2 w-full sm:w-auto">
+                        {job.externalLink && (
+                          <Button
+                            variant="outline"
+                            onClick={() =>
+                              window.open(job.externalLink, "_blank")
+                            }
+                            className="border-[#3A7FC2] text-[#053A5F] hover:bg-[#E2F2FF] flex-1 sm:flex-none"
+                            style={{
+                              fontFamily: "Open Sans, sans-serif",
+                              fontSize: "14px",
+                            }}
+                          >
+                            Voir l'offre originale
+                          </Button>
+                        )}
+                      </div>
 
-                      {job.externalLink && (
-                        <Button
-                          variant="outline"
-                          onClick={() =>
-                            window.open(job.externalLink, "_blank")
-                          }
-                          className="border-[#3A7FC2] text-[#053A5F] hover:bg-[#E2F2FF] flex-1 sm:flex-none"
-                          style={{
-                            fontFamily: "Open Sans, sans-serif",
-                            fontSize: "14px",
-                          }}
-                        >
-                          Voir l'offre originale
-                        </Button>
+                      {/* Admin/Owner Buttons */}
+                      {hasEditPermission && (
+                        <div className="flex gap-2 w-full sm:w-auto md:ml-auto">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleToggleVisibility(job.id, job.isHidden)}
+                            title={job.isHidden ? "Publier l'offre" : "Masquer l'offre"}
+                          >
+                            {job.isHidden ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                          </Button>
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => onJobEdit(job.__raw)}
+                            title="Modifier"
+                          >
+                            <Edit className="w-4 h-4 text-blue-600" />
+                          </Button>
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              if (window.confirm("Êtes-vous sûr de vouloir supprimer cette offre ? Cette action est irréversible.")) {
+                                handleDelete(job.id);
+                              }
+                            }}
+                            title="Supprimer"
+                          >
+                            <Trash className="w-4 h-4 text-red-600" />
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </div>

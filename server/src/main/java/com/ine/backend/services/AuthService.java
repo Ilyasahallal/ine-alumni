@@ -109,7 +109,7 @@ public class AuthService {
 		// Use polymorphic approach to get the user based on their role
 		User user = findUserByEmailAndRole(userDetails.getUsername(), userRole);
 
-		SignInResponseDto signInResponseDto = SignInResponseDto.builder().fullName(user.getFullName())
+		SignInResponseDto signInResponseDto = SignInResponseDto.builder().id(user.getId()).fullName(user.getFullName())
 				.email(userDetails.getUsername()).token(jwt).type("Bearer").role(userRole)
 				.isEmailVerified(user.getIsEmailVerified()).isAccountVerified(user.getIsAccountVerified()).build();
 
@@ -140,7 +140,8 @@ public class AuthService {
 			user = userService.findByEmail(username);
 		}
 
-		SignInResponseDto signInResponseDto = SignInResponseDto.builder().fullName(user.getFullName()).email(username)
+		SignInResponseDto signInResponseDto = SignInResponseDto.builder().id(user.getId()).fullName(user.getFullName())
+				.email(username)
 				.token(null).type("Bearer").role(user.getRole()).isEmailVerified(user.getIsEmailVerified())
 				.isAccountVerified(user.getIsAccountVerified()).build();
 

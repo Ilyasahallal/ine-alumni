@@ -71,6 +71,13 @@ public class OfferController {
 		return ResponseEntity.noContent().build();
 	}
 
+	// Toggle offer visibility
+	@PatchMapping("/{id}/visibility")
+	public ResponseEntity<OfferResponseDto> toggleVisibility(@PathVariable("id") Long id) {
+		OfferResponseDto updated = offerService.toggleVisibility(id);
+		return ResponseEntity.ok(updated);
+	}
+
 	// Get offers by company
 	@GetMapping("/company/{company}")
 	public ResponseEntity<List<OfferResponseDto>> getByCompany(@PathVariable("company") String company) {

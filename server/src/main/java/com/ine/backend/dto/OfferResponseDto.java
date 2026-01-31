@@ -3,6 +3,7 @@ package com.ine.backend.dto;
 import java.time.LocalDateTime;
 
 import com.ine.backend.entities.OfferType;
+import com.ine.backend.entities.Role;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -24,4 +25,9 @@ public class OfferResponseDto {
 	private String description;
 	private String link;
 	private LocalDateTime postedAt;
+
+	// ADDED: New fields
+	private Long createdByUserId;
+	private Role createdByUserRole;
+	private Boolean isHidden;
 }

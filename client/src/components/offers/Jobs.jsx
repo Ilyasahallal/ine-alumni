@@ -10,6 +10,7 @@ import { useLanguage, LanguageProvider } from "../contexts/LanguageContext.jsx";
 const JobsContent = () => {
   const [currentView, setCurrentView] = useState("jobs");
   const [selectedJob, setSelectedJob] = useState(null);
+  const [jobToEdit, setJobToEdit] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const { _, language } = useLanguage();
 
@@ -18,6 +19,8 @@ const JobsContent = () => {
     const viewParam = searchParams.get("view");
     if (viewParam === "submit") {
       setCurrentView("submit");
+    } else if (viewParam === "edit") {
+      setCurrentView("edit");
     } else {
       setCurrentView("jobs");
     }
@@ -27,6 +30,7 @@ const JobsContent = () => {
     setCurrentView(view);
     if (view === "submit") {
       setSearchParams({ view: "submit" });
+      setJobToEdit(null); // Clear edit state when switching to submit
     } else {
       setSearchParams({});
     }
@@ -36,21 +40,33 @@ const JobsContent = () => {
     setSelectedJob(job);
   };
 
+  const handleJobEdit = (job) => {
+    setJobToEdit(job);
+    setCurrentView("edit");
+    // Optionally update URL but not strict requirement for internal nav
+    setSearchParams({ view: "edit" });
+  };
+
   const handleBackToJobs = () => {
     setSelectedJob(null);
+    if (currentView === "edit") {
+      setJobToEdit(null);
+      handleViewChange("jobs");
+    }
   };
 
   // Navigation text
   const navText = {
     offers: { fr: "Offres", en: "Offers" },
     submit: { fr: "Soumettre", en: "Submit" },
+    edit: { fr: "Modifier l'offre", en: "Edit Offer" },
   };
 
   const getNavText = (key) => navText[key]?.[language] || navText[key]?.fr;
 
   // If a job is selected, show job details
   if (selectedJob) {
-    return <JobDetails job={selectedJob} onBack={handleBackToJobs} />;
+    return <JobDetails job={selectedJob} onBack={handleBackToJobs} onEdit={handleJobEdit} />;
   }
 
   // Otherwise show jobs listing or submission form with navigation
@@ -65,35 +81,33 @@ const JobsContent = () => {
           <Button
             variant={currentView === "jobs" ? "default" : "outline"}
             onClick={() => handleViewChange("jobs")}
-            className={`px-6 py-3 text-sm font-semibold transition-all duration-200 ${
-              currentView === "jobs"
-                ? "bg-[#0C5F95] hover:bg-[#053A5F] text-white shadow-md"
-                : "bg-white border-[#3A7FC2] text-[#053A5F] hover:bg-[#E2F2FF]"
-            }`}
+            className={`px-6 py-3 text-sm font-semibold transition-all duration-200 ${currentView === "jobs"
+              ? "bg-[#0C5F95] hover:bg-[#053A5F] text-white shadow-md"
+              : "bg-white border-[#3A7FC2] text-[#053A5F] hover:bg-[#E2F2FF]"
+              }`}
             style={{ fontFamily: "Open Sans, sans-serif" }}
           >
             {getNavText("offers")}
           </Button>
           <Button
-            variant={currentView === "submit" ? "default" : "outline"}
+            variant={(currentView === "submit" || currentView === "edit") ? "default" : "outline"}
             onClick={() => handleViewChange("submit")}
-            className={`px-6 py-3 text-sm font-semibold transition-all duration-200 ${
-              currentView === "submit"
-                ? "bg-[#0C5F95] hover:bg-[#053A5F] text-white shadow-md"
-                : "bg-white border-[#3A7FC2] text-[#053A5F] hover:bg-[#E2F2FF]"
-            }`}
+            className={`px-6 py-3 text-sm font-semibold transition-all duration-200 ${(currentView === "submit" || currentView === "edit")
+              ? "bg-[#0C5F95] hover:bg-[#053A5F] text-white shadow-md"
+              : "bg-white border-[#3A7FC2] text-[#053A5F] hover:bg-[#E2F2FF]"
+              }`}
             style={{ fontFamily: "Open Sans, sans-serif" }}
           >
-            {getNavText("submit")}
+            {currentView === "edit" ? getNavText("edit") : getNavText("submit")}
           </Button>
         </div>
 
         {/* Content */}
         <div>
           {currentView === "jobs" ? (
-            <JobListing onJobSelect={handleJobSelect} />
+            <JobListing onJobSelect={handleJobSelect} onJobEdit={handleJobEdit} />
           ) : (
-            <JobSubmission />
+            <JobSubmission initialData={jobToEdit} isEditMode={currentView === "edit"} />
           )}
         </div>
       </div>
